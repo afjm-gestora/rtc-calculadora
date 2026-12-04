@@ -62,6 +62,7 @@ export default function Home() {
     setCClassTrib(s.cltr_cd);
     setCst(String(s.cltr_cd).slice(0, 3)); // CST = 3 primeiros dígitos do cClassTrib
     setTipoCodigo(s.cltr_nomenclatura === "NCM" ? "ncm" : "nbs");
+    setCodigo(""); // vazio: o servidor busca um NBS válido automaticamente
     setSugestoes([]);
     setBusca(s.cltr_descricao);
   }
@@ -145,7 +146,7 @@ export default function Home() {
               <option value="ncm">NCM (mercadoria)</option>
             </select>
           </Field>
-          <Field label="Código NCM/NBS"><input style={st.input} value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Field>
+          <Field label="Código NCM/NBS (opcional)"><input style={st.input} value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="deixe vazio p/ automático (serviços)" /></Field>
           <Field label="UF"><input style={st.input} value={uf} onChange={(e) => setUf(e.target.value)} /></Field>
           <Field label="Município (IBGE)"><input style={st.input} value={municipio} onChange={(e) => setMunicipio(e.target.value)} /></Field>
           <Field label="Data do fato gerador"><input style={st.input} value={data} onChange={(e) => setData(e.target.value)} /></Field>

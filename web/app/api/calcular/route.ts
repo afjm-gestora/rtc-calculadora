@@ -76,8 +76,36 @@ export async function POST(req: Request) {
       ibsMunicipal: Number(b.ibsMunicipal),
     },
   };
-  if (b.tipoCodigo === "nbs" && b.codigo) item.nbs = String(b.codigo);
-  else if (b.codigo) item.ncm = String(b.codigo);
+  // Resolve o NCM/NBS conforme a nomenclatura oficial da classificação.
+  // Para serviços (NBS), se o usuário não informar, busca um NBS válido no motor.
+  const dataDia = String(b.data || "2027-01-01T09:00:00-03:00").slice(0, 10);
+  const nomen = String(classificacao?.nomenclatura ?? b.tipoCodigo ?? "").toUpperCase();
+  const userCodigo = String(b.codigo ?? "").trim();
+
+  async function nbsAplicavel(): Promise<string> {
+    if (!engine) return "";
+    try {
+      const rr = await fetch(
+        `${engine}/dados-abertos/nbs-aplicaveis?cClassTrib=${encodeURIComponent(
+          String(b.cClassTrib)
+        )}&data=${dataDia}`
+      );
+      const arr = await rr.json();
+      if (Array.isArray(arr) && arr.length) return String(arr[0].codigo ?? "");
+    } catch {}
+    return "";
+  }
+
+  if (nomen.includes("SEM")) {
+    // classificação não exige nomenclatura: não envia ncm/nbs
+  } else if (nomen.includes("NCM")) {
+    if (userCodigo) item.ncm = userCodigo;
+  } else {
+    // NBS (serviços)
+    let nbs = b.tipoCodigo === "nbs" ? userCodigo : "";
+    if (!nbs) nbs = await nbsAplicavel();
+    if (nbs) item.nbs = nbs;
+  }
 
   const operacao = {
     id: "web-" + Date.now(),
