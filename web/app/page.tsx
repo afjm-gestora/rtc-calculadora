@@ -30,14 +30,26 @@ export default function Home() {
 
   const [busca, setBusca] = useState("");
   const [sugestoes, setSugestoes] = useState<any[]>([]);
+  const [buscando, setBuscando] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<any>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   async function buscar() {
-    const r = await fetch(`/api/classificacoes?q=${encodeURIComponent(busca)}`);
-    const j = await r.json();
-    setSugestoes(j.itens ?? []);
+    setBuscando(true);
+    try {
+      const r = await fetch("/api/buscar-ia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: busca }),
+      });
+      const j = await r.json();
+      setSugestoes(j.itens ?? []);
+    } catch {
+      setSugestoes([]);
+    } finally {
+      setBuscando(false);
+    }
   }
 
   function escolher(s: any) {
@@ -89,23 +101,25 @@ export default function Home() {
 
       <div style={st.card}>
         <h2 style={st.h2}>1. Classificação da operação</h2>
-        <label style={st.lbl}>Buscar por descrição ou código (cClassTrib)</label>
+        <label style={st.lbl}>Descreva a operação em português (a IA encontra a classificação)</label>
         <div style={{ display: "flex", gap: 8 }}>
           <input
             style={st.input}
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="ex.: educação, saúde, 200028…"
+            placeholder="ex.: advocacia, mensalidade de escola, venda de remédio…"
             onKeyDown={(e) => e.key === "Enter" && buscar()}
           />
-          <button style={st.btnSec} onClick={buscar}>Buscar</button>
+          <button style={st.btnSec} onClick={buscar} disabled={buscando}>
+            {buscando ? "Buscando…" : "Buscar"}
+          </button>
         </div>
         {sugestoes.length > 0 && (
           <div style={st.sug}>
             {sugestoes.map((s) => (
               <div key={s.cltr_cd} style={st.sugItem} onClick={() => escolher(s)}>
-                <b>{s.cltr_cd}</b> — {s.cltr_descricao}
-                {s.cltr_anexo ? ` (Anexo ${s.cltr_anexo})` : ""}
+                <div><b>{s.cltr_cd}</b> — {s.cltr_descricao}{s.cltr_anexo ? ` (Anexo ${s.cltr_anexo})` : ""}</div>
+                {s.motivo && <div style={{ color: "#6b7280", fontSize: 12, marginTop: 3 }}>{s.motivo}</div>}
               </div>
             ))}
           </div>
