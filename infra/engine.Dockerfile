@@ -1,6 +1,7 @@
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 RUN git clone --depth 1 https://github.com/ReceitaFederal/calculadora-rtc-regime-regular.git .
+RUN mkdir -p ./calculadora/db
 RUN mvn -q flyway:migrate -Dflyway.configFiles=./flyway/flyway-pro.conf --batch-mode
 RUN mvn -q clean package -DskipTests
 
