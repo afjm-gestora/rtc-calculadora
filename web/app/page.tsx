@@ -27,6 +27,9 @@ export default function Home() {
   const [cbs, setCbs] = useState("8.8");
   const [ibsE, setIbsE] = useState("0.05");
   const [ibsM, setIbsM] = useState("0.05");
+  const [govOn, setGovOn] = useState(false);
+  const [tpEnteGov, setTpEnteGov] = useState("1");
+  const [tpOperGov, setTpOperGov] = useState("1");
 
   const [busca, setBusca] = useState("");
   const [sugestoes, setSugestoes] = useState<any[]>([]);
@@ -78,6 +81,7 @@ export default function Home() {
         body: JSON.stringify({
           valor, cClassTrib, cst, tipoCodigo, codigo, uf, municipio,
           data, cbs, ibsEstadual: ibsE, ibsMunicipal: ibsM,
+          gov: govOn ? { tpEnteGov: Number(tpEnteGov), tpOperGov: Number(tpOperGov) } : null,
         }),
       });
       const j = await r.json();
@@ -97,6 +101,11 @@ export default function Home() {
     resultado?.calculo?.objetos?.[0]?.tribCalc?.IBSCBS?.memoriaCalculo ?? null;
 
   const num = (s: any) => (s == null ? 0 : Number(s));
+  const totGov = resultado?.calculo?.total?.tribCalc?.IBSCBSTot;
+  const vDev =
+    num(totGov?.gCBS?.vDevTrib) +
+    num(totGov?.gIBS?.gIBSUF?.vDevTrib) +
+    num(totGov?.gIBS?.gIBSMun?.vDevTrib);
 
   return (
     <main style={st.wrap}>
@@ -158,7 +167,36 @@ export default function Home() {
           Alíquota nominal da CBS é editável. Referência de 2027 ainda pendente de
           resolução do Senado (TCU calculou 11,3%); os exemplos oficiais usam 8,8%.
         </p>
-        <button style={st.btn} onClick={calcular} disabled={carregando}>
+
+        <label className="g" style={{ ...st.toggle, marginTop: 16 }}>
+          <input type="checkbox" checked={govOn} onChange={(e) => setGovOn(e.target.checked)} />
+          Fornecimento ao governo (compra governamental)
+        </label>
+        {govOn && (
+          <div style={st.grid}>
+            <Field label="Ente público">
+              <select style={st.input} value={tpEnteGov} onChange={(e) => setTpEnteGov(e.target.value)}>
+                <option value="1">União</option>
+                <option value="2">Estado</option>
+                <option value="3">Distrito Federal</option>
+                <option value="4">Município</option>
+                <option value="5">Consórcio Público</option>
+                <option value="6">Comitê Gestor do IBS</option>
+              </select>
+            </Field>
+            <Field label="Tipo de operação governamental">
+              <select style={st.input} value={tpOperGov} onChange={(e) => setTpOperGov(e.target.value)}>
+                <option value="1">Fornecimento com pagamento posterior</option>
+                <option value="2">Recebimento do pagamento, fornecimento já realizado</option>
+                <option value="3">Fornecimento com pagamento já realizado</option>
+                <option value="4">Recebimento do pagamento, fornecimento posterior</option>
+                <option value="5">Fornecimento e recebimento concomitantes</option>
+              </select>
+            </Field>
+          </div>
+        )}
+
+        <button style={{ ...st.btn, marginTop: 16 }} onClick={calcular} disabled={carregando}>
           {carregando ? "Calculando…" : "Calcular"}
         </button>
       </div>
@@ -203,6 +241,11 @@ export default function Home() {
             </tfoot>
           </table>
           <p style={st.base}>Base de cálculo: {brl(num(g.vBC))}</p>
+          {(govOn || vDev > 0) && (
+            <p style={st.base}>
+              Compra governamental · devolução de tributos ao ente (vDevTrib): <b>{brl(vDev)}</b>
+            </p>
+          )}
           {mem?.cbs && <p style={st.mem}>{mem.cbs}</p>}
         </div>
       )}

@@ -107,7 +107,7 @@ export async function POST(req: Request) {
     if (nbs) item.nbs = nbs;
   }
 
-  const operacao = {
+  const operacao: any = {
     id: "web-" + Date.now(),
     versao: "1.0.0",
     dhFatoGerador: b.data || "2027-01-01T09:00:00-03:00",
@@ -115,6 +115,12 @@ export async function POST(req: Request) {
     uf: b.uf,
     itens: [item],
   };
+
+  // Compra governamental (gCompraGov): códigos numéricos do ente e da operação
+  if (b.gov && b.gov.tpEnteGov) {
+    operacao.gCompraGov = { tpEnteGov: Number(b.gov.tpEnteGov) };
+    if (b.gov.tpOperGov) operacao.gCompraGov.tpOperGov = Number(b.gov.tpOperGov);
+  }
 
   let calculo: any = null;
   let engineError: any = null;
