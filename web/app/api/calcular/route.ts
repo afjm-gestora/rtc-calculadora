@@ -63,9 +63,11 @@ export async function POST(req: Request) {
 
   // 2) Monta a operação e chama o motor oficial
   const engine = process.env.RTC_ENGINE_URL;
+  // O CST são os 3 primeiros dígitos do cClassTrib (regra oficial).
+  const cstDerivado = String(b.cClassTrib ?? "").slice(0, 3) || b.cst || "000";
   const item: any = {
     numero: 1,
-    cst: b.cst || "000",
+    cst: cstDerivado,
     cClassTrib: String(b.cClassTrib),
     baseCalculo: Number(b.valor),
     aliquotasNominais: {

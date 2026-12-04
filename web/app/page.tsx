@@ -42,6 +42,7 @@ export default function Home() {
 
   function escolher(s: any) {
     setCClassTrib(s.cltr_cd);
+    setCst(String(s.cltr_cd).slice(0, 3)); // CST = 3 primeiros dígitos do cClassTrib
     setTipoCodigo(s.cltr_nomenclatura === "NCM" ? "ncm" : "nbs");
     setSugestoes([]);
     setBusca(s.cltr_descricao);
@@ -115,7 +116,7 @@ export default function Home() {
         <h2 style={st.h2}>2. Dados da operação</h2>
         <div style={st.grid}>
           <Field label="Valor da operação (R$)"><input style={st.input} value={valor} onChange={(e) => setValor(e.target.value)} /></Field>
-          <Field label="cClassTrib"><input style={st.input} value={cClassTrib} onChange={(e) => setCClassTrib(e.target.value)} /></Field>
+          <Field label="cClassTrib"><input style={st.input} value={cClassTrib} onChange={(e) => { setCClassTrib(e.target.value); setCst(e.target.value.slice(0, 3)); }} /></Field>
           <Field label="CST"><input style={st.input} value={cst} onChange={(e) => setCst(e.target.value)} /></Field>
           <Field label="Tipo de código">
             <select style={st.input} value={tipoCodigo} onChange={(e) => setTipoCodigo(e.target.value as any)}>
