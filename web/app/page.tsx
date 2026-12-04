@@ -31,6 +31,7 @@ export default function Home() {
   const [busca, setBusca] = useState("");
   const [sugestoes, setSugestoes] = useState<any[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [buscaMsg, setBuscaMsg] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<any>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -45,8 +46,13 @@ export default function Home() {
       });
       const j = await r.json();
       setSugestoes(j.itens ?? []);
-    } catch {
+      if (j.modo === "ia") setBuscaMsg(null);
+      else if (j.erroIa) setBuscaMsg(`IA indisponível (${j.modo}): ${j.erroIa}`);
+      else if ((j.itens ?? []).length === 0) setBuscaMsg("Nada encontrado para esse termo.");
+      else setBuscaMsg(null);
+    } catch (e: any) {
       setSugestoes([]);
+      setBuscaMsg("Erro na busca: " + String(e));
     } finally {
       setBuscando(false);
     }
@@ -114,6 +120,7 @@ export default function Home() {
             {buscando ? "Buscando…" : "Buscar"}
           </button>
         </div>
+        {buscaMsg && <div style={st.erro}>{buscaMsg}</div>}
         {sugestoes.length > 0 && (
           <div style={st.sug}>
             {sugestoes.map((s) => (

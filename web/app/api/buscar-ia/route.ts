@@ -29,8 +29,13 @@ export async function POST(req: Request) {
   }
 
   const key = process.env.ANTHROPIC_API_KEY;
-  if (!key || !termo) {
-    return NextResponse.json({ itens: porTexto(), modo: "texto" });
+  if (!termo) return NextResponse.json({ itens: [], modo: "vazio" });
+  if (!key) {
+    return NextResponse.json({
+      itens: porTexto(),
+      modo: "texto",
+      erroIa: "ANTHROPIC_API_KEY não está configurada na Vercel (ou faltou Redeploy).",
+    });
   }
 
   const catalogo = (lista ?? [])
@@ -62,6 +67,13 @@ export async function POST(req: Request) {
       }),
     });
     const j = await resp.json();
+    if (!resp.ok) {
+      return NextResponse.json({
+        itens: porTexto(),
+        modo: "erro-ia",
+        erroIa: `HTTP ${resp.status}: ${JSON.stringify(j).slice(0, 400)}`,
+      });
+    }
     const txt = (j?.content?.[0]?.text ?? "").replace(/```json|```/g, "").trim();
     const codigos: { cClassTrib: string; motivo: string }[] = JSON.parse(txt);
 
@@ -72,7 +84,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ itens, modo: "ia" });
   } catch (e: any) {
-    // se a IA falhar, cai na busca por texto
-    return NextResponse.json({ itens: porTexto(), modo: "texto-fallback" });
+    // se a IA falhar, cai na busca por texto e mostra o erro
+    return NextResponse.json({ itens: porTexto(), modo: "erro-ia", erroIa: String(e) });
   }
 }
