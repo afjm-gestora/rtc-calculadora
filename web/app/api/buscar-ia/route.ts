@@ -66,16 +66,42 @@ export async function POST(req: Request) {
         messages: [{ role: "user", content: user }],
       }),
     });
-    const j = await resp.json();
+    const raw = await resp.text();
     if (!resp.ok) {
       return NextResponse.json({
         itens: porTexto(),
         modo: "erro-ia",
-        erroIa: `HTTP ${resp.status}: ${JSON.stringify(j).slice(0, 400)}`,
+        erroIa: `HTTP ${resp.status}: ${raw.slice(0, 400) || "(corpo vazio)"}`,
+      });
+    }
+    let j: any;
+    try {
+      j = JSON.parse(raw);
+    } catch {
+      return NextResponse.json({
+        itens: porTexto(),
+        modo: "erro-ia",
+        erroIa: `Resposta não-JSON (status ${resp.status}, ${raw.length} bytes): ${raw.slice(0, 300) || "(vazio)"}`,
       });
     }
     const txt = (j?.content?.[0]?.text ?? "").replace(/```json|```/g, "").trim();
-    const codigos: { cClassTrib: string; motivo: string }[] = JSON.parse(txt);
+    if (!txt) {
+      return NextResponse.json({
+        itens: porTexto(),
+        modo: "erro-ia",
+        erroIa: `IA retornou vazio. Resposta: ${JSON.stringify(j).slice(0, 400)}`,
+      });
+    }
+    let codigos: { cClassTrib: string; motivo: string }[];
+    try {
+      codigos = JSON.parse(txt);
+    } catch {
+      return NextResponse.json({
+        itens: porTexto(),
+        modo: "erro-ia",
+        erroIa: `JSON do modelo inválido: ${txt.slice(0, 300)}`,
+      });
+    }
 
     // anti-alucinação: só códigos que existem na lista oficial
     const itens = codigos
@@ -84,7 +110,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ itens, modo: "ia" });
   } catch (e: any) {
-    // se a IA falhar, cai na busca por texto e mostra o erro
-    return NextResponse.json({ itens: porTexto(), modo: "erro-ia", erroIa: String(e) });
+    return NextResponse.json({ itens: porTexto(), modo: "erro-ia", erroIa: "fetch falhou: " + String(e) });
   }
 }
