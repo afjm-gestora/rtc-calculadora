@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       },
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-        max_tokens: 1024,
+        max_tokens: 2048,
         system,
         messages: [{ role: "user", content: user }],
       }),
@@ -84,7 +84,9 @@ export async function POST(req: Request) {
         erroIa: `Resposta não-JSON (status ${resp.status}, ${raw.length} bytes): ${raw.slice(0, 300) || "(vazio)"}`,
       });
     }
-    const txt = (j?.content?.[0]?.text ?? "").replace(/```json|```/g, "").trim();
+    // o modelo pode responder com bloco "thinking" antes do "text": pegamos o de texto
+    const blocoTexto = (j?.content ?? []).find((b: any) => b?.type === "text");
+    const txt = (blocoTexto?.text ?? "").replace(/```json|```/g, "").trim();
     if (!txt) {
       return NextResponse.json({
         itens: porTexto(),
