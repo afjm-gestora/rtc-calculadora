@@ -1,18 +1,108 @@
 import { NextResponse } from "next/server";
+import { supabaseServer } from "@/lib/supabaseServer";
 
-// Proxy para o motor oficial (calculadora-rtc-regime-regular).
-// Recebe a operação (OperacaoInput) e repassa ao motor Java.
+// Recebe os dados da operação, busca a classificação/fundamentação (LC 214)
+// no Supabase e chama o motor oficial para o cálculo.
 export async function POST(req: Request) {
-  const engine = process.env.RTC_ENGINE_URL;
-  if (!engine) {
-    return NextResponse.json({ error: "RTC_ENGINE_URL não configurada" }, { status: 500 });
+  const b = await req.json();
+  const sb = supabaseServer();
+
+  // 1) Classificação + reduções + fundamentação (artigo da LC 214)
+  let classificacao: any = null;
+  const { data: cls } = await sb
+    .from("classificacao_tributaria")
+    .select("cltr_id, cltr_cd, cltr_descricao, cltr_anexo, cltr_nomenclatura")
+    .eq("cltr_cd", String(b.cClassTrib))
+    .maybeSingle();
+
+  if (cls) {
+    const { data: reds } = await sb
+      .from("percentual_reducao")
+      .select("pere_tbto_id, pere_valor")
+      .eq("pere_cltr_id", cls.cltr_id);
+
+    const { data: tribs } = await sb.from("tributo").select("tbto_id, tbto_sigla");
+    const tmap: Record<string, string> = Object.fromEntries(
+      (tribs ?? []).map((t: any) => [String(t.tbto_id), t.tbto_sigla])
+    );
+    const reducoes = (reds ?? []).map((r: any) => ({
+      tributo: tmap[String(r.pere_tbto_id)] ?? String(r.pere_tbto_id),
+      reducao: r.pere_valor,
+    }));
+
+    let artigo: string | null = null;
+    let referencia: string | null = null;
+    const { data: fc } = await sb
+      .from("fundamentacao_classificacao")
+      .select("fdcl_fdlg_id")
+      .eq("fdcl_cltr_id", cls.cltr_id);
+    if (fc && fc.length) {
+      const ids = fc.map((x: any) => x.fdcl_fdlg_id);
+      const { data: f } = await sb
+        .from("fundamentacao_legal")
+        .select("fdlg_texto_curto, fdlg_referencia_normativa")
+        .in("fdlg_id", ids)
+        .limit(1)
+        .maybeSingle();
+      if (f) {
+        artigo = f.fdlg_texto_curto;
+        referencia = f.fdlg_referencia_normativa;
+      }
+    }
+
+    classificacao = {
+      cClassTrib: cls.cltr_cd,
+      descricao: cls.cltr_descricao,
+      anexo: cls.cltr_anexo,
+      nomenclatura: cls.cltr_nomenclatura,
+      reducoes,
+      artigo,
+      referencia,
+    };
   }
-  const operacao = await req.json();
-  const resp = await fetch(`${engine}/calculadora/regime-geral`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(operacao),
-  });
-  const data = await resp.json();
-  return NextResponse.json(data, { status: resp.status });
+
+  // 2) Monta a operação e chama o motor oficial
+  const engine = process.env.RTC_ENGINE_URL;
+  const item: any = {
+    numero: 1,
+    cst: b.cst || "000",
+    cClassTrib: String(b.cClassTrib),
+    baseCalculo: Number(b.valor),
+    aliquotasNominais: {
+      cbs: Number(b.cbs),
+      ibsEstadual: Number(b.ibsEstadual),
+      ibsMunicipal: Number(b.ibsMunicipal),
+    },
+  };
+  if (b.tipoCodigo === "nbs" && b.codigo) item.nbs = String(b.codigo);
+  else if (b.codigo) item.ncm = String(b.codigo);
+
+  const operacao = {
+    id: "web-" + Date.now(),
+    versao: "1.0.0",
+    dhFatoGerador: b.data || "2027-01-01T09:00:00-03:00",
+    municipio: Number(b.municipio),
+    uf: b.uf,
+    itens: [item],
+  };
+
+  let calculo: any = null;
+  let engineError: any = null;
+  if (!engine) {
+    engineError = "RTC_ENGINE_URL não configurada.";
+  } else {
+    try {
+      const resp = await fetch(`${engine}/calculadora/regime-geral`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(operacao),
+      });
+      calculo = await resp.json();
+      if (!resp.ok) engineError = calculo;
+    } catch (e: any) {
+      engineError = String(e);
+    }
+  }
+
+  return NextResponse.json({ classificacao, operacao, calculo, engineError });
 }
