@@ -61,6 +61,14 @@ export async function POST(req: Request) {
     };
   }
 
+  const baseNum = Number(b.valor);
+  if (!isFinite(baseNum) || baseNum <= 0) {
+    return NextResponse.json({
+      classificacao,
+      engineError: "Informe um valor de operação válido (ex.: 1200.00).",
+    });
+  }
+
   const regime = String(b.regime ?? "regular");
   const dataDia = String(b.data || "2027-01-01T09:00:00-03:00").slice(0, 10);
 
@@ -88,11 +96,13 @@ export async function POST(req: Request) {
       });
     }
     const sn = b.sn || {};
-    const ehNcm = String(classificacao?.nomenclatura ?? "").toUpperCase().includes("NCM");
+    const ehNcm =
+      b.tipoCodigo === "ncm" ||
+      String(classificacao?.nomenclatura ?? "").toUpperCase().includes("NCM");
     const itemSN: any = {
       numero: "1",
       cClassTrib: String(b.cClassTrib),
-      baseCalculo: Number(b.valor).toFixed(2),
+      baseCalculo: baseNum.toFixed(2),
       valorImpostoSeletivo: "0.00",
     };
     if (ehNcm) { if (b.codigo) itemSN.NCM = String(b.codigo); }
@@ -136,7 +146,7 @@ export async function POST(req: Request) {
     numero: 1,
     cst: cstDerivado,
     cClassTrib: String(b.cClassTrib),
-    baseCalculo: Number(b.valor),
+    baseCalculo: baseNum,
     aliquotasNominais: {
       cbs: Number(b.cbs),
       ibsEstadual: Number(b.ibsEstadual),
