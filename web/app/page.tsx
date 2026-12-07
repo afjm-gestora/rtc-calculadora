@@ -340,6 +340,19 @@ export default function Home() {
         </div>
       )}
 
+      {resultado?.regime === "simples" && resultado?.calculoSimples && !snTot && (
+        <div style={st.card}>
+          <h2 style={st.h2}>Simples — retorno do motor</h2>
+          <p style={st.base}>
+            O motor não retornou um total (verifique se pIBSSN e pCBSSN foram
+            preenchidos). Resposta recebida:
+          </p>
+          <pre style={{ ...st.mem, whiteSpace: "pre-wrap", maxHeight: 320, overflow: "auto" }}>
+            {JSON.stringify(resultado.calculoSimples, null, 2)?.slice(0, 2000)}
+          </pre>
+        </div>
+      )}
+
       {snTot && (
         <div style={st.card}>
           <h2 style={st.h2}>Cálculo Simples Nacional (motor oficial)</h2>
