@@ -61,7 +61,74 @@ export async function POST(req: Request) {
     };
   }
 
-  // 2) Monta a operação e chama o motor oficial
+  const regime = String(b.regime ?? "regular");
+  const dataDia = String(b.data || "2027-01-01T09:00:00-03:00").slice(0, 10);
+
+  // Redutor de compra governamental vigente (transparência)
+  let redutorGov: number | null = null;
+  if (b.gov && b.gov.tpEnteGov) {
+    const { data: rg } = await sb
+      .from("redutor_compra_governamental")
+      .select("rcgo_valor, rcgo_inicio_vigencia, rcgo_fim_vigencia");
+    const vig = (rg ?? []).find(
+      (r: any) =>
+        String(r.rcgo_inicio_vigencia ?? "") <= dataDia &&
+        (!r.rcgo_fim_vigencia || String(r.rcgo_fim_vigencia) >= dataDia)
+    );
+    redutorGov = vig ? Number(vig.rcgo_valor) : null;
+  }
+
+  // Simples Nacional: motor oficial próprio (calculadora-rtc-simples-nacional)
+  if (regime === "simples") {
+    const engineSN = process.env.RTC_ENGINE_SIMPLES_URL;
+    if (!engineSN) {
+      return NextResponse.json({
+        classificacao, regime, redutorGov, calculoSimples: null,
+        avisoRegime: "Motor do Simples (RTC_ENGINE_SIMPLES_URL) não configurado na Vercel.",
+      });
+    }
+    const sn = b.sn || {};
+    const ehNcm = String(classificacao?.nomenclatura ?? "").toUpperCase().includes("NCM");
+    const itemSN: any = {
+      numero: "1",
+      cClassTrib: String(b.cClassTrib),
+      baseCalculo: Number(b.valor).toFixed(2),
+      valorImpostoSeletivo: "0.00",
+    };
+    if (ehNcm) { if (b.codigo) itemSN.NCM = String(b.codigo); }
+    else { if (b.codigo) itemSN.NBS = String(b.codigo); }
+    if (sn.pIBSSN) itemSN.pIBSSN = String(sn.pIBSSN);
+    if (sn.pCBSSN) itemSN.pCBSSN = String(sn.pCBSSN);
+
+    const opSN: any = {
+      id: "web-" + Date.now(),
+      versao: "2.0.0",
+      data: dataDia,
+      tpDoc: sn.tpDoc || "55",
+      CRT: sn.CRT || "1",
+      itens: [itemSN],
+    };
+    if (b.gov && b.gov.tpEnteGov) opSN.tpEnteGov = String(b.gov.tpEnteGov);
+
+    let calculoSimples: any = null;
+    let engineError: any = null;
+    try {
+      const resp = await fetch(`${engineSN}/calculadora/observabilidade/simples-nacional`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(opSN),
+      });
+      const raw = await resp.text();
+      if (!resp.ok) engineError = `HTTP ${resp.status}: ${raw.slice(0, 400)}`;
+      else { try { calculoSimples = JSON.parse(raw); } catch { engineError = `Resposta não-JSON: ${raw.slice(0, 300)}`; } }
+    } catch (e: any) {
+      engineError = "fetch falhou: " + String(e);
+    }
+
+    return NextResponse.json({ classificacao, regime, redutorGov, operacao: opSN, calculoSimples, engineError });
+  }
+
+  // 2) Monta a operação e chama o motor oficial (regime regular)
   const engine = process.env.RTC_ENGINE_URL;
   // O CST são os 3 primeiros dígitos do cClassTrib (regra oficial).
   const cstDerivado = String(b.cClassTrib ?? "").slice(0, 3) || b.cst || "000";
@@ -78,7 +145,6 @@ export async function POST(req: Request) {
   };
   // Resolve o NCM/NBS conforme a nomenclatura oficial da classificação.
   // Para serviços (NBS), se o usuário não informar, busca um NBS válido no motor.
-  const dataDia = String(b.data || "2027-01-01T09:00:00-03:00").slice(0, 10);
   const nomen = String(classificacao?.nomenclatura ?? b.tipoCodigo ?? "").toUpperCase();
   const userCodigo = String(b.codigo ?? "").trim();
 
@@ -140,5 +206,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ classificacao, operacao, calculo, engineError });
+  return NextResponse.json({ classificacao, operacao, calculo, engineError, regime, redutorGov });
 }

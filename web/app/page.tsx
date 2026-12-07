@@ -27,9 +27,16 @@ export default function Home() {
   const [cbs, setCbs] = useState("8.8");
   const [ibsE, setIbsE] = useState("0.05");
   const [ibsM, setIbsM] = useState("0.05");
+  const [ncmBusca, setNcmBusca] = useState("");
+  const [ncmSug, setNcmSug] = useState<any[]>([]);
   const [govOn, setGovOn] = useState(false);
   const [tpEnteGov, setTpEnteGov] = useState("1");
   const [tpOperGov, setTpOperGov] = useState("1");
+  const [regime, setRegime] = useState("real");
+  const [snTpDoc, setSnTpDoc] = useState("55");
+  const [snCRT, setSnCRT] = useState("1");
+  const [snPIBS, setSnPIBS] = useState("");
+  const [snPCBS, setSnPCBS] = useState("");
 
   const [busca, setBusca] = useState("");
   const [sugestoes, setSugestoes] = useState<any[]>([]);
@@ -70,6 +77,12 @@ export default function Home() {
     setBusca(s.cltr_descricao);
   }
 
+  async function buscarNcm() {
+    const r = await fetch(`/api/ncm?q=${encodeURIComponent(ncmBusca)}`);
+    const j = await r.json();
+    setNcmSug(j.itens ?? []);
+  }
+
   async function calcular() {
     setCarregando(true);
     setErro(null);
@@ -80,8 +93,9 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           valor, cClassTrib, cst, tipoCodigo, codigo, uf, municipio,
-          data, cbs, ibsEstadual: ibsE, ibsMunicipal: ibsM,
+          data, cbs, ibsEstadual: ibsE, ibsMunicipal: ibsM, regime,
           gov: govOn ? { tpEnteGov: Number(tpEnteGov), tpOperGov: Number(tpOperGov) } : null,
+          sn: regime === "simples" ? { tpDoc: snTpDoc, CRT: snCRT, pIBSSN: snPIBS, pCBSSN: snPCBS } : null,
         }),
       });
       const j = await r.json();
@@ -101,6 +115,7 @@ export default function Home() {
     resultado?.calculo?.objetos?.[0]?.tribCalc?.IBSCBS?.memoriaCalculo ?? null;
 
   const num = (s: any) => (s == null ? 0 : Number(s));
+  const snTot = resultado?.calculoSimples?.total ?? null;
   const totGov = resultado?.calculo?.total?.tribCalc?.IBSCBSTot;
   const vDev =
     num(totGov?.gCBS?.vDevTrib) +
@@ -145,7 +160,45 @@ export default function Home() {
 
       <div style={st.card}>
         <h2 style={st.h2}>2. Dados da operação</h2>
-        <div style={st.grid}>
+        <label style={st.lbl}>Regime da empresa</label>
+        <select style={st.input} value={regime} onChange={(e) => setRegime(e.target.value)}>
+          <option value="real">Lucro Real (regime regular)</option>
+          <option value="presumido">Lucro Presumido (regime regular)</option>
+          <option value="simples">Simples Nacional</option>
+        </select>
+        <p style={st.hint}>
+          Para CBS/IBS, Lucro Real e Lucro Presumido são idênticos (regime regular).
+          Simples Nacional tem motor oficial próprio.
+        </p>
+        {regime === "simples" && (
+          <>
+            <div style={{ ...st.grid, marginTop: 6 }}>
+              <Field label="Tipo de documento">
+                <select style={st.input} value={snTpDoc} onChange={(e) => setSnTpDoc(e.target.value)}>
+                  <option value="55">NF-e (55)</option>
+                  <option value="65">NFC-e (65)</option>
+                </select>
+              </Field>
+              <Field label="CRT">
+                <select style={st.input} value={snCRT} onChange={(e) => setSnCRT(e.target.value)}>
+                  <option value="1">Simples Nacional</option>
+                  <option value="2">Simples — excesso de sublimite</option>
+                </select>
+              </Field>
+              <Field label="Alíq. efetiva Simples — IBS (pIBSSN %)">
+                <input style={st.input} value={snPIBS} onChange={(e) => setSnPIBS(e.target.value)} placeholder="da apuração do Simples" />
+              </Field>
+              <Field label="Alíq. efetiva Simples — CBS (pCBSSN %)">
+                <input style={st.input} value={snPCBS} onChange={(e) => setSnPCBS(e.target.value)} placeholder="da apuração do Simples" />
+              </Field>
+            </div>
+            <p style={st.hint}>
+              As alíquotas efetivas do Simples (IBS e CBS) vêm da sua apuração do Simples (anexo/faixa).
+              O motor aplica sobre elas as regras da RTC. Esta versão cobre NF-e/NFC-e (mercadorias).
+            </p>
+          </>
+        )}
+        <div style={{ ...st.grid, marginTop: 10 }}>
           <Field label="Valor da operação (R$)"><input style={st.input} value={valor} onChange={(e) => setValor(e.target.value)} /></Field>
           <Field label="cClassTrib"><input style={st.input} value={cClassTrib} onChange={(e) => { setCClassTrib(e.target.value); setCst(e.target.value.slice(0, 3)); }} /></Field>
           <Field label="CST"><input style={st.input} value={cst} onChange={(e) => setCst(e.target.value)} /></Field>
@@ -163,6 +216,36 @@ export default function Home() {
           <Field label="IBS estadual (%)"><input style={st.input} value={ibsE} onChange={(e) => setIbsE(e.target.value)} /></Field>
           <Field label="IBS municipal (%)"><input style={st.input} value={ibsM} onChange={(e) => setIbsM(e.target.value)} /></Field>
         </div>
+        {tipoCodigo === "ncm" && (
+          <div style={{ marginTop: 10 }}>
+            <label style={st.lbl}>Buscar o NCM do produto (mercadoria exige NCM completo)</label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                style={st.input}
+                value={ncmBusca}
+                onChange={(e) => setNcmBusca(e.target.value)}
+                placeholder="ex.: sabão, detergente, 3401…"
+                onKeyDown={(e) => e.key === "Enter" && buscarNcm()}
+              />
+              <button style={st.btnSec} onClick={buscarNcm}>Buscar NCM</button>
+            </div>
+            {codigo && <div style={{ ...st.badge, marginTop: 8 }}>NCM selecionado: {codigo}</div>}
+            {ncmSug.length > 0 && (
+              <div style={st.sug}>
+                {ncmSug.map((n: any) => (
+                  <div
+                    key={n.ncm_cd}
+                    style={st.sugItem}
+                    onClick={() => { setCodigo(n.ncm_cd); setNcmSug([]); setNcmBusca(""); }}
+                  >
+                    <b>{n.ncm_cd}</b> — {n.ncm_descricao}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <p style={st.hint}>
           Alíquota nominal da CBS é editável. Referência de 2027 ainda pendente de
           resolução do Senado (TCU calculou 11,3%); os exemplos oficiais usam 8,8%.
@@ -202,6 +285,11 @@ export default function Home() {
       </div>
 
       {erro && <div style={st.erro}>Aviso do motor: {erro}</div>}
+      {resultado?.avisoRegime && (
+        <div style={{ background: "#2a2113", border: "1px solid #6b5420", color: "#f5d58a", borderRadius: 8, padding: "10px 12px", marginBottom: 16, fontSize: 12.5 }}>
+          {resultado.avisoRegime}
+        </div>
+      )}
 
       {classif && (
         <div style={st.card}>
@@ -243,10 +331,29 @@ export default function Home() {
           <p style={st.base}>Base de cálculo: {brl(num(g.vBC))}</p>
           {(govOn || vDev > 0) && (
             <p style={st.base}>
-              Compra governamental · devolução de tributos ao ente (vDevTrib): <b>{brl(vDev)}</b>
+              Compra governamental · redutor vigente:{" "}
+              <b>{resultado?.redutorGov != null ? `${resultado.redutorGov}%` : "—"}</b>
+              {" "}· devolução ao ente (vDevTrib): <b>{brl(vDev)}</b>
             </p>
           )}
           {mem?.cbs && <p style={st.mem}>{mem.cbs}</p>}
+        </div>
+      )}
+
+      {snTot && (
+        <div style={st.card}>
+          <h2 style={st.h2}>Cálculo Simples Nacional (motor oficial)</h2>
+          <table style={st.table}>
+            <thead><tr><th style={st.th}>Tributo</th><th style={st.thR}>Valor</th></tr></thead>
+            <tbody>
+              <tr><td style={st.td}>IBS (Simples)</td><td style={st.tdR}>{brl(num(snTot.vIBSSNtot))}</td></tr>
+              <tr><td style={st.td}>CBS (Simples)</td><td style={st.tdR}>{brl(num(snTot.vCBSSNtot))}</td></tr>
+            </tbody>
+            <tfoot>
+              <tr><td style={st.tdTot}>Total</td><td style={st.tdTotR}>{brl(num(snTot.vIBSSNtot) + num(snTot.vCBSSNtot))}</td></tr>
+            </tfoot>
+          </table>
+          <p style={st.base}>Base de cálculo: {brl(num(snTot.vBC))}</p>
         </div>
       )}
 
