@@ -78,7 +78,8 @@ export default function Home() {
   }
 
   async function buscarNcm() {
-    const r = await fetch(`/api/ncm?q=${encodeURIComponent(ncmBusca)}`);
+    const dia = (data || "2027-01-01").slice(0, 10);
+    const r = await fetch(`/api/ncm?q=${encodeURIComponent(ncmBusca)}&data=${dia}`);
     const j = await r.json();
     setNcmSug(j.itens ?? []);
   }
