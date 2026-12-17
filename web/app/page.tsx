@@ -24,11 +24,13 @@ export default function Home() {
   const [uf, setUf] = useState("DF");
   const [municipio, setMunicipio] = useState("5300108");
   const [data, setData] = useState("2027-01-01T09:00:00-03:00");
-  const [cbs, setCbs] = useState("8.8");
+  const [cbs, setCbs] = useState("10.5");
   const [ibsE, setIbsE] = useState("0.05");
   const [ibsM, setIbsM] = useState("0.05");
   const [ncmBusca, setNcmBusca] = useState("");
   const [ncmSug, setNcmSug] = useState<any[]>([]);
+  const [ncmBuscando, setNcmBuscando] = useState(false);
+  const [ncmMsg, setNcmMsg] = useState<string | null>(null);
   const [govOn, setGovOn] = useState(false);
   const [tpEnteGov, setTpEnteGov] = useState("1");
   const [tpOperGov, setTpOperGov] = useState("1");
@@ -78,10 +80,33 @@ export default function Home() {
   }
 
   async function buscarNcm() {
-    const dia = (data || "2027-01-01").slice(0, 10);
-    const r = await fetch(`/api/ncm?q=${encodeURIComponent(ncmBusca)}&data=${dia}`);
-    const j = await r.json();
-    setNcmSug(j.itens ?? []);
+    const termo = ncmBusca.trim();
+    if (!termo) {
+      setNcmSug([]);
+      setNcmMsg("Digite o nome ou o código do produto para buscar.");
+      return;
+    }
+    setNcmBuscando(true);
+    setNcmMsg(null);
+    setNcmSug([]);
+    try {
+      const dia = (data || "2027-01-01").slice(0, 10);
+      const r = await fetch(`/api/ncm?q=${encodeURIComponent(termo)}&data=${dia}`);
+      const j = await r.json();
+      if (j.error) {
+        setNcmMsg("Erro na busca de NCM: " + j.error);
+        return;
+      }
+      const itens = j.itens ?? [];
+      setNcmSug(itens);
+      if (itens.length === 0) {
+        setNcmMsg(`Nenhum NCM vigente encontrado para "${termo}".`);
+      }
+    } catch (e: any) {
+      setNcmMsg("Falha de conexão ao buscar o NCM. Tente novamente.");
+    } finally {
+      setNcmBuscando(false);
+    }
   }
 
   async function calcular() {
@@ -228,7 +253,9 @@ export default function Home() {
                 placeholder="ex.: sabão, detergente, 3401…"
                 onKeyDown={(e) => e.key === "Enter" && buscarNcm()}
               />
-              <button style={st.btnSec} onClick={buscarNcm}>Buscar NCM</button>
+              <button style={st.btnSec} onClick={buscarNcm} disabled={ncmBuscando}>
+                {ncmBuscando ? "Buscando..." : "Buscar NCM"}
+              </button>
             </div>
             {codigo && <div style={{ ...st.badge, marginTop: 8 }}>NCM selecionado: {codigo}</div>}
             {ncmSug.length > 0 && (
@@ -237,19 +264,24 @@ export default function Home() {
                   <div
                     key={n.ncm_cd}
                     style={st.sugItem}
-                    onClick={() => { setCodigo(n.ncm_cd); setNcmSug([]); setNcmBusca(""); }}
+                    onClick={() => { setCodigo(n.ncm_cd); setNcmSug([]); setNcmBusca(""); setNcmMsg(null); }}
                   >
                     <b>{n.ncm_cd}</b> — {n.ncm_descricao}
                   </div>
                 ))}
               </div>
             )}
+            {ncmMsg && (
+              <div style={{ ...st.lbl, marginTop: 8 }}>{ncmMsg}</div>
+            )}
           </div>
         )}
 
         <p style={st.hint}>
-          Alíquota nominal da CBS é editável. Referência de 2027 ainda pendente de
-          resolução do Senado (TCU calculou 11,3%); os exemplos oficiais usam 8,8%.
+          Alíquota nominal da CBS é editável. O Senado fixou a referência de 2027
+          em 10,5% (Resolução SF nº 61/2026); a alíquota-padrão aplicada em
+          2027/2028 é 10,4% (referência − 0,1 p.p. de transição). Redutor das
+          compras governamentais em 2027: 39,7%.
         </p>
 
         <label className="g" style={{ ...st.toggle, marginTop: 16 }}>
