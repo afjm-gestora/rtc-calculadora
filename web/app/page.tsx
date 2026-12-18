@@ -47,6 +47,7 @@ export default function Home() {
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<any>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [erroMotor, setErroMotor] = useState<any>(null);
 
   async function buscar() {
     setBuscando(true);
@@ -109,29 +110,84 @@ export default function Home() {
     }
   }
 
-  async function calcular() {
+  async function calcular(
+    override?: { cClassTrib?: string; tipoCodigo?: "ncm" | "nbs"; codigo?: string }
+  ) {
+    const cClassTribUse = override?.cClassTrib ?? cClassTrib;
+    const tipoCodigoUse = override?.tipoCodigo ?? tipoCodigo;
+    const codigoUse = override?.codigo ?? codigo;
     setCarregando(true);
     setErro(null);
+    setErroMotor(null);
     setResultado(null);
     try {
       const r = await fetch("/api/calcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          valor, cClassTrib, cst, tipoCodigo, codigo, uf, municipio,
+          valor, cClassTrib: cClassTribUse, cst, tipoCodigo: tipoCodigoUse, codigo: codigoUse, uf, municipio,
           data, cbs, ibsEstadual: ibsE, ibsMunicipal: ibsM, regime,
           gov: govOn ? { tpEnteGov: Number(tpEnteGov), tpOperGov: Number(tpOperGov) } : null,
           sn: regime === "simples" ? { tpDoc: snTpDoc, CRT: snCRT, pIBSSN: snPIBS, pCBSSN: snPCBS } : null,
         }),
       });
       const j = await r.json();
-      if (j.engineError) setErro(JSON.stringify(j.engineError));
-      setResultado(j);
+      if (j.engineError) {
+        setErroMotor(j.engineError);
+        setResultado(null);
+      } else {
+        setResultado(j);
+      }
     } catch (e: any) {
-      setErro(String(e));
+      setErro("Falha de conexão ao calcular. Tente novamente.");
     } finally {
       setCarregando(false);
     }
+  }
+
+  // Traduz o aviso do motor (422) para linguagem clara e, quando possível,
+  // sugere/aplica uma combinação válida. Baseado no campo "type" devolvido
+  // pelo próprio motor oficial — não inventa regra.
+  function interpretarErroMotor(eng: any): {
+    titulo: string;
+    dica: string;
+    textoBotao?: string;
+    corrigir?: () => void;
+  } {
+    const tipo = String(eng?.type ?? "");
+    const detail = String(eng?.detail ?? eng?.title ?? "O motor recusou o cálculo.");
+
+    if (tipo.includes("ncm-nao-vinculada") || tipo.includes("nbs-nao-vinculada")) {
+      return {
+        titulo: "Combinação inválida: o código não está vinculado a essa classificação.",
+        dica:
+          `${detail} Essa classificação só vale para os códigos que a Receita vinculou a ela. ` +
+          "Para calcular com tributação integral, use a classificação 000001 (aceita qualquer NCM/NBS). " +
+          "Se o produto realmente tem benefício, confirme o código correto previsto no anexo da classificação.",
+        textoBotao: "Usar 000001 (tributação integral) e recalcular",
+        corrigir: () => { setCClassTrib("000001"); calcular({ cClassTrib: "000001" }); },
+      };
+    }
+    if (tipo.includes("nbs-completo-nao-informado")) {
+      return {
+        titulo: "Essa classificação é de serviço — exige código NBS.",
+        dica:
+          "A classificação informada é de serviço. Mude o \"Tipo de código\" para NBS (serviço) " +
+          "e informe o código NBS completo do serviço.",
+        textoBotao: "Mudar \"Tipo de código\" para NBS",
+        corrigir: () => { setTipoCodigo("nbs"); setCodigo(""); setErroMotor(null); },
+      };
+    }
+    if (tipo.includes("ncm-completo-nao-informado")) {
+      return {
+        titulo: "Essa classificação é de mercadoria — exige NCM completo (8 dígitos).",
+        dica:
+          "Mude o \"Tipo de código\" para NCM (mercadoria) e informe/busque o NCM completo do produto.",
+        textoBotao: "Mudar \"Tipo de código\" para NCM",
+        corrigir: () => { setTipoCodigo("ncm"); setCodigo(""); setErroMotor(null); },
+      };
+    }
+    return { titulo: eng?.title ? String(eng.title) : "O motor recusou o cálculo.", dica: detail };
   }
 
   const classif: Classif | null = resultado?.classificacao ?? null;
@@ -312,12 +368,24 @@ export default function Home() {
           </div>
         )}
 
-        <button style={{ ...st.btn, marginTop: 16 }} onClick={calcular} disabled={carregando}>
+        <button style={{ ...st.btn, marginTop: 16 }} onClick={() => calcular()} disabled={carregando}>
           {carregando ? "Calculando…" : "Calcular"}
         </button>
       </div>
 
-      {erro && <div style={st.erro}>Aviso do motor: {erro}</div>}
+      {erro && <div style={st.erro}>{erro}</div>}
+      {erroMotor && (() => {
+        const info = interpretarErroMotor(erroMotor);
+        return (
+          <div style={st.erro}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠ {info.titulo}</div>
+            {info.dica && <div style={{ marginBottom: info.corrigir ? 10 : 0 }}>{info.dica}</div>}
+            {info.corrigir && (
+              <button style={st.btnSec} onClick={info.corrigir}>{info.textoBotao}</button>
+            )}
+          </div>
+        );
+      })()}
       {resultado?.avisoRegime && (
         <div style={{ background: "#2a2113", border: "1px solid #6b5420", color: "#f5d58a", borderRadius: 8, padding: "10px 12px", marginBottom: 16, fontSize: 12.5 }}>
           {resultado.avisoRegime}
