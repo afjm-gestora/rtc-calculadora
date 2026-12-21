@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const semCache = { "Cache-Control": "no-store, max-age=0" };
+
 // /api/ncm              -> busca de NCM por nome/código (função buscar_ncm)
 // /api/ncm?modo=mestra  -> tabela mestra paginada (função mestra_lista)
 // Toda a lógica (busca sem acento, vinculação, filtros) está nas funções SQL.
@@ -20,16 +25,18 @@ export async function GET(req: Request) {
       limite,
       deslocamento: (pagina - 1) * limite,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error)
+      return NextResponse.json({ error: error.message }, { status: 500, headers: semCache });
     const itens = data ?? [];
     const total = itens.length > 0 ? Number(itens[0].total) : 0;
-    return NextResponse.json({ itens, total, pagina, limite });
+    return NextResponse.json({ itens, total, pagina, limite }, { headers: semCache });
   }
 
   const q = (searchParams.get("q") ?? "").trim();
   const dataDia = (searchParams.get("data") ?? "2027-01-01").slice(0, 10);
-  if (!q) return NextResponse.json({ itens: [] });
+  if (!q) return NextResponse.json({ itens: [] }, { headers: semCache });
   const { data, error } = await sb.rpc("buscar_ncm", { q, data_dia: dataDia });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ itens: data ?? [] });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500, headers: semCache });
+  return NextResponse.json({ itens: data ?? [] }, { headers: semCache });
 }
