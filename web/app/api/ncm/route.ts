@@ -1,25 +1,35 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 
-// Tabela mestra: lista NCMs com benefício/redução, busca sem acento, filtros e
-// paginação. Toda a lógica está na função SQL mestra_lista (ver fase2_migracao.sql).
+// /api/ncm              -> busca de NCM por nome/código (função buscar_ncm)
+// /api/ncm?modo=mestra  -> tabela mestra paginada (função mestra_lista)
+// Toda a lógica (busca sem acento, vinculação, filtros) está nas funções SQL.
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const q = (searchParams.get("q") ?? "").trim();
-  const filtro = searchParams.get("filtro") ?? "todos";
-  const pagina = Math.max(1, parseInt(searchParams.get("pagina") ?? "1", 10) || 1);
-  const limite = 50;
-
+  const modo = searchParams.get("modo");
   const sb = supabaseServer();
-  const { data, error } = await sb.rpc("mestra_lista", {
-    q,
-    filtro,
-    limite,
-    deslocamento: (pagina - 1) * limite,
-  });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const itens = data ?? [];
-  const total = itens.length > 0 ? Number(itens[0].total) : 0;
-  return NextResponse.json({ itens, total, pagina, limite });
+  if (modo === "mestra") {
+    const q = (searchParams.get("q") ?? "").trim();
+    const filtro = searchParams.get("filtro") ?? "todos";
+    const pagina = Math.max(1, parseInt(searchParams.get("pagina") ?? "1", 10) || 1);
+    const limite = 50;
+    const { data, error } = await sb.rpc("mestra_lista", {
+      q,
+      filtro,
+      limite,
+      deslocamento: (pagina - 1) * limite,
+    });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    const itens = data ?? [];
+    const total = itens.length > 0 ? Number(itens[0].total) : 0;
+    return NextResponse.json({ itens, total, pagina, limite });
+  }
+
+  const q = (searchParams.get("q") ?? "").trim();
+  const dataDia = (searchParams.get("data") ?? "2027-01-01").slice(0, 10);
+  if (!q) return NextResponse.json({ itens: [] });
+  const { data, error } = await sb.rpc("buscar_ncm", { q, data_dia: dataDia });
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ itens: data ?? [] });
 }
