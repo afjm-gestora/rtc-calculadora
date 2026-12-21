@@ -1,19 +1,25 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 
-// Busca de NCM (mercadoria) por nome ou código.
-//
-// A lógica (busca no nível-pai e retorno das folhas de 8 dígitos vigentes) e a
-// insensibilidade a acento ("sabao" = "sabão") ficam na função SQL buscar_ncm,
-// no Postgres (usa a extensão unaccent). Ver fase1_migracao.sql.
+// Tabela mestra: lista NCMs com benefício/redução, busca sem acento, filtros e
+// paginação. Toda a lógica está na função SQL mestra_lista (ver fase2_migracao.sql).
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") ?? "").trim();
-  const dataDia = (searchParams.get("data") ?? "2027-01-01").slice(0, 10);
-  if (!q) return NextResponse.json({ itens: [] });
+  const filtro = searchParams.get("filtro") ?? "todos";
+  const pagina = Math.max(1, parseInt(searchParams.get("pagina") ?? "1", 10) || 1);
+  const limite = 50;
 
   const sb = supabaseServer();
-  const { data, error } = await sb.rpc("buscar_ncm", { q, data_dia: dataDia });
+  const { data, error } = await sb.rpc("mestra_lista", {
+    q,
+    filtro,
+    limite,
+    deslocamento: (pagina - 1) * limite,
+  });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ itens: data ?? [] });
+
+  const itens = data ?? [];
+  const total = itens.length > 0 ? Number(itens[0].total) : 0;
+  return NextResponse.json({ itens, total, pagina, limite });
 }
